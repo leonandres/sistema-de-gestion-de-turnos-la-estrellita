@@ -1,0 +1,212 @@
+@page "/deep-survey"
+@inject IJSRuntime JSRuntime
+
+<div class="survey-container">
+    <h3>🛰️ Modo Sondeo Profundo</h3>
+    
+    <div class="survey-controls">
+        <button @onclick="StartSurvey" disabled="@isSurveyRunning">
+            🚀 Iniciar Sondeo
+        </button>
+    <button @onclick="StopSurvey" disabled="@(!isSurveyRunning)">
+        ⏹️ Detener
+    </button>
+        <button @onclick="PauseResumeSurvey">
+            @(isPaused ? "▶️ Reanudar" : "⏸️ Pausar")
+        </button>
+    </div>
+
+    <div class="survey-progress">
+        <div class="progress-bar">
+            <div class="progress-fill" style="width: @progressPercentage%"></div>
+        </div>
+        <p>@completedImages de @totalImages áreas exploradas (@progressPercentage%)</p>
+        <p>⏱️ Tiempo estimado: @estimatedTimeRemaining</p>
+    </div>
+
+    <div class="survey-stats">
+        <div class="stat-box">
+            <span class="stat-label">RA Actual</span>
+            <span class="stat-value">@currentRa.ToString("F2")°</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">DEC Actual</span>
+            <span class="stat-value">@currentDec.ToString("F2")°</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">⏱️ Delay</span>
+            <span class="stat-value">@captureDelayMs ms</span>
+        </div>
+    </div>
+
+    <div class="current-image">
+        <img src="@currentImageUrl" alt="Sondeo en progreso" />
+        <p>🔭 Explorando: RA @currentRa.ToString("F2")°, DEC @currentDec.ToString("F2")°</p>
+    </div>
+
+    <div class="discovery-alert" style="display: @(hasPotentialDiscovery ? "block" : "none")">
+        ⭐ ¡Posible descubrimiento! Revisar coordenadas @currentRa.ToString("F2")°, @currentDec.ToString("F2")°
+    </div>
+</div>
+
+@code {
+    private bool isSurveyRunning = false;
+    private bool isPaused = false;
+    private CancellationTokenSource surveyCts;
+    
+    private double currentRa = 180.0;
+    private double currentDec = 30.0;
+    private string currentImageUrl = "";
+    
+    private int totalImages = 100;
+    private int completedImages = 0;
+    private int captureDelayMs = 1500;
+    
+    private bool hasPotentialDiscovery = false;
+
+    private double progressPercentage => (completedImages / (double)totalImages) * 100;
+    private string estimatedTimeRemaining => 
+        FormatTimeRemaining((totalImages - completedImages) * captureDelayMs / 1000);
+
+    private async Task StartSurvey()
+    {
+        isSurveyRunning = true;
+        isPaused = false;
+        completedImages = 0;
+        surveyCts = new CancellationTokenSource();
+        
+        await ExecuteSurvey(surveyCts.Token);
+    }
+
+    private void StopSurvey() => surveyCts?.Cancel();
+    
+    private void PauseResumeSurvey() => isPaused = !isPaused;
+
+    private async Task ExecuteSurvey(CancellationToken ct)
+    {
+        var surveyGrid = GenerateSurveyGrid().Take(totalImages);
+        
+        foreach (var (ra, dec) in surveyGrid)
+        {
+            if (ct.IsCancellationRequested) break;
+            
+            while (isPaused && !ct.IsCancellationRequested)
+            {
+                await Task.Delay(500, ct);
+            }
+            
+            currentRa = ra;
+            currentDec = dec;
+            await LoadSurveyImage();
+            
+            // Análisis simple en tiempo real
+            hasPotentialDiscovery = await AnalyzeImageForDiscoveries();
+            
+            completedImages++;
+            StateHasChanged();
+            
+            await Task.Delay(captureDelayMs, ct);
+        }
+        
+        isSurveyRunning = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadSurveyImage()
+    {
+        currentImageUrl = $"https://skyserver.sdss.org/dr18/SkyserverWS/ImgCutout/getjpeg?" +
+                         $"ra={currentRa}&dec={currentDec}&scale=0.2&width=600&height=600";
+    }
+
+    private IEnumerable<(double ra, double dec)> GenerateSurveyGrid()
+    {
+        // Sondeo en espiral desde el centro
+        double centerRa = 180.0;
+        double centerDec = 30.0;
+        double maxRadius = 15.0;
+        double step = 2.0;
+        
+        for (double radius = 0; radius <= maxRadius; radius += step)
+        {
+            for (double angle = 0; angle < 360; angle += 30)
+            {
+                double ra = centerRa + radius * Math.Cos(angle * Math.PI / 180);
+                double dec = centerDec + radius * Math.Sin(angle * Math.PI / 180);
+                
+                if (AreCoordinatesValid(ra, dec))
+                {
+                    yield return (ra, dec);
+                }
+            }
+        }
+    }
+
+    private bool AreCoordinatesValid(double ra, double dec)
+    {
+        // SDSS tiene cobertura limitada. Estas son las áreas aproximadas con datos
+        var validRegions = new List<(double minRa, double maxRa, double minDec, double maxDec)>
+        {
+            (100.0, 250.0, -10.0, 70.0),   // Región principal norte
+            (0.0, 50.0, -10.0, 10.0),      // Pequeña región sur
+            (300.0, 360.0, -10.0, 10.0)    // Pequeña región sur
+        };
+
+        // Verificar si las coordenadas están en alguna región válida
+        return validRegions.Any(region => 
+            ra >= region.minRa && ra <= region.maxRa &&
+            dec >= region.minDec && dec <= region.maxDec);
+    }
+
+    // Método para obtener coordenadas válidas cercanas si las originales no son válidas
+    private (double ra, double dec) FindNearestValidCoordinates(double ra, double dec)
+    {
+        if (AreCoordinatesValid(ra, dec))
+            return (ra, dec);
+
+        // Buscar la región válida más cercana
+        var validRegions = new List<(double minRa, double maxRa, double minDec, double maxDec)>
+        {
+            (100.0, 250.0, -10.0, 70.0),
+            (0.0, 50.0, -10.0, 10.0),
+            (300.0, 360.0, -10.0, 10.0)
+        };
+
+        // Encontrar el centro de la región más cercana
+        var nearestRegion = validRegions
+            .OrderBy(region => 
+                Math.Abs(ra - (region.minRa + region.maxRa) / 2) +
+                Math.Abs(dec - (region.minDec + region.maxDec) / 2))
+            .First();
+
+        // Devolver coordenadas dentro de la región válida
+        double validRa = Math.Max(nearestRegion.minRa, Math.Min(nearestRegion.maxRa, ra));
+        double validDec = Math.Max(nearestRegion.minDec, Math.Min(nearestRegion.maxDec, dec));
+
+        return (validRa, validDec);
+    }
+
+    private async Task LoadSurveyImage()
+    {
+        // Asegurarse de que las coordenadas son válidas
+        if (!AreCoordinatesValid(currentRa, currentDec))
+        {
+            (currentRa, currentDec) = FindNearestValidCoordinates(currentRa, currentDec);
+        }
+
+        currentImageUrl = $"https://skyserver.sdss.org/dr18/SkyserverWS/ImgCutout/getjpeg?" +
+                         $"ra={currentRa}&dec={currentDec}&scale=0.2&width=600&height=600";
+    }
+
+    private async Task<bool> AnalyzeImageForDiscoveries()
+    {
+        // Simulación de análisis automático
+        // En un sistema real, aquí iría ML o análisis de imágenes
+        return new Random().NextDouble() < 0.05; // 5% de chance de "descubrimiento"
+    }
+
+    private string FormatTimeRemaining(double seconds)
+    {
+        var ts = TimeSpan.FromSeconds(seconds);
+        return $"{ts.Minutes}m {ts.Seconds}s";
+    }
+}

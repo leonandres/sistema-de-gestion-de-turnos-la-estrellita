@@ -1,0 +1,19 @@
+@page "/sdss-viewer"
+@inject HttpClient Http
+
+<h3>Explorador SDSS</h3>
+
+<img src="@imageUrl" alt="Imagen SDSS" />
+<button @onclick="LoadRandomImage">Cargar Imagen Aleatoria</button>
+
+@code {
+    private string imageUrl;
+    
+    private void LoadRandomImage()
+    {
+        var randomRa = new Random().Next(0, 360);
+        var randomDec = new Random().Next(-90, 90);
+        
+        imageUrl = $"http://skyserver.sdss.org/dr18/SkyserverWS/ImgCutout/getjpeg?ra={randomRa}&dec={randomDec}&scale=0.2&width=600&height=600";
+    }
+}

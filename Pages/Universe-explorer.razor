@@ -1,0 +1,83 @@
+@page "/universe-explorer"
+@inject IJSRuntime JSRuntime
+
+<div class="explorer-container">
+    <div class="controls">
+        <button @onclick="ZoomIn">Zoom +</button>
+        <button @onclick="ZoomOut">Zoom -</button>
+        <span>Escala: @currentScale</span>
+    </div>
+
+    <div class="image-container" @onmousemove="HandleMouseMove" @onclick="HandleClick">
+        <img src="@currentImageUrl" 
+             class="sky-image" 
+             @ref="skyImage" />
+        
+        <div class="crosshair" style="left: @mouseXpx; top: @mouseYpx;"></div>
+    </div>
+
+    <div class="coordinates-info">
+        <p>RA: @currentRa.ToString("F6")° | DEC: @currentDec.ToString("F6")°</p>
+        <p>Mouse: X=@mouseXpx, Y=@mouseYpx</p>
+    </div>
+</div>
+
+@code {
+    private ElementReference skyImage;
+    private double currentRa = 180.0;
+    private double currentDec = 30.0;
+    private double currentScale = 0.2;
+    private string currentImageUrl = "";
+    private double mouseXpx = 0;
+    private double mouseYpx = 0;
+
+    protected override void OnInitialized()
+    {
+        LoadImage();
+    }
+
+    private void LoadImage()
+    {
+        currentImageUrl = $"https://skyserver.sdss.org/dr18/SkyserverWS/ImgCutout/getjpeg?" +
+                         $"ra={currentRa}&dec={currentDec}&scale={currentScale}&width=800&height=600";
+    }
+
+    private void HandleMouseMove(MouseEventArgs e)
+    {
+        mouseXpx = e.OffsetX;
+        mouseYpx = e.OffsetY;
+    }
+
+    private async void HandleClick(MouseEventArgs e)
+    {
+        // Convertir pixels a coordenadas astronómicas
+        var (newRa, newDec) = await ConvertPixelToCoordinates(e.OffsetX, e.OffsetY);
+        
+        currentRa = newRa;
+        currentDec = newDec;
+        LoadImage();
+    }
+
+    private async Task<(double ra, double dec)> ConvertPixelToCoordinates(double x, double y)
+    {
+        // Factor de conversión (aproximado)
+        double degreesPerPixel = currentScale / 3600.0; // scale es arcsec/pixel
+        
+        double deltaRa = (x - 400) * degreesPerPixel; // 400 = centro horizontal
+        double deltaDec = (300 - y) * degreesPerPixel; // 300 = centro vertical
+        
+        return (currentRa + deltaRa, currentDec + deltaDec);
+    }
+
+    private void ZoomIn()
+    {
+        currentScale = Math.Max(0.05, currentScale * 0.8);
+        LoadImage();
+    }
+
+    private void ZoomOut()
+    {
+        currentScale = Math.Min(2.0, currentScale * 1.2);
+        LoadImage();
+    }
+}
