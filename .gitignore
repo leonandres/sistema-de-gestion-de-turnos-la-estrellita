@@ -1,0 +1,55 @@
+# https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
+
+# Archivos de compilación de .NET
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.aps
+*.pch
+*.vspscc
+*_i.c
+*_p.c
+*.ncb
+*.opensdf
+*.sdf
+*.cachefile
+*.VC.db
+*.VC.VC.opendb
+
+# Archivos de publicación
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Bb]uild/
+bld/
+[Oo]ut/
+*.sln.docstates
+
+# Blazor specific
+**/wwwroot/_framework/*
+!**/wwwroot/_framework/blazor.boot.json
+
+# Archivos de usuario
+*.userprefs
+
+# Archivos de VS Code
+.vscode/
+
+# Archivos de Rider
+.idea/
+
+# macOS
+.DS_Store
+
+# NuGet
+[Nn]u[Pp]ackages/
+*.nupkg
+
+# Backup files
+*.backup
+*.bak
+
+# OS generated files
+Thumbs.db

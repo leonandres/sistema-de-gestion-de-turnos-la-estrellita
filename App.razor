@@ -4,9 +4,10 @@
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
     <NotFound>
-        <PageTitle>Not found</PageTitle>
+        <PageTitle>Página no encontrada</PageTitle>
         <LayoutView Layout="@typeof(MainLayout)">
-            <p role="alert">Sorry, there's nothing at this address.</p>
+            <p role="alert">Sorry, nada por aquí xp.</p>
+            <a href="/" class="not-found-button">Volver al inicio</a>
         </LayoutView>
     </NotFound>
 </Router>
